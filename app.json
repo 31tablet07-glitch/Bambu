@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Bambu",
+    "slug": "bambu",
+    "version": "1.0.0",
+    "icon": "./logo.png",
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./logo.png",
+      "name": "Bambu",
+      "shortName": "Bambu",
+      "themeColor": "#059669",
+      "backgroundColor": "#f7f6f2"
+    }
+  }
+}
