@@ -1,3 +1,18 @@
+Que lindo ver ele no ar: **`https://bambu-nine.vercel.app/`**!! 🎉🐼🎋
+
+Já atualizei o código do **Bambu** com uma melhoria super legal nos convites:
+
+* **Link real nos botões `Convidar` e `WhatsApp`:** Agora ele manda o endereço verdadeiro `https://bambu-nine.vercel.app/?convite=CODIGO`!
+* **Entrada automática pelo link:** Quando um amigo tocar nesse link e criar a conta (ou entrar), o **Bambu** já mostra *"🎟️ Convite detectado"* na Tela Inicial e coloca o amigo **automaticamente dentro do seu grupo** (respeitando o limite de 10 pessoas do plano grátis)!
+
+---
+
+### 📋 Como atualizar lá no GitHub (30 segundos):
+1. Entre em **[github.com](https://github.com)** → abra o repositório **`Bambu`** → toque em **`App.js`**.
+2. Toque no **lápis (`✏️` — Edit this file)**.
+3. **Selecione tudo, apague** e **cole este código completo**:
+
+```javascript
 import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
@@ -19,6 +34,7 @@ import {
 
 const SUPABASE_URL = 'https://ypeipkfswinhnijpmsvk.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_6A25ajqLes4wSUdfLyZKyw_l9NWuymA';
+const APP_URL = 'https://bambu-nine.vercel.app';
 const LINK_PAGAMENTO_PRO = '';
 
 const NOME_APP = 'Bambu';
@@ -104,6 +120,7 @@ export default function App() {
   const [senhaInput, setSenhaInput] = useState('');
   const [nomeInput, setNomeInput] = useState('');
   const [carregando, setCarregando] = useState(false);
+  const [convitePendente, setConvitePendente] = useState(null);
 
   const [meuNome, setMeuNome] = useState('Você');
   const [minhaFotoUri, setMinhaFotoUri] = useState(null);
@@ -160,7 +177,9 @@ export default function App() {
 
   const minhasIniciais = gerarIniciais(meuNome);
   const grupoAtivo = grupos.find((g) => g.id === grupoAtivoId) || grupos[0] || null;
-  const linkConviteAtual = grupoAtivo ? `https://bambu.app/convite/${grupoAtivo.codigo}` : '';
+  const linkConviteAtual = grupoAtivo
+    ? `${APP_URL}/?convite=${grupoAtivo.codigo}`
+    : APP_URL;
 
   const mostrarAviso = (titulo, mensagem) => {
     if (Platform.OS === 'web') window.alert(mensagem);
@@ -237,15 +256,62 @@ export default function App() {
     }
   };
 
+  const tentarEntrarPorConvite = async (cod, authData, usuarioEhPro = false) => {
+    try {
+      const limpo = (cod || '').trim().toUpperCase();
+      if (!limpo || !authData?.access_token) return null;
+      const tk = authData.access_token;
+      const encontrados = await sbReq(`/rest/v1/groups?codigo=eq.${encodeURIComponent(limpo)}&select=*`, 'GET', null, tk);
+      if (!encontrados || encontrados.length === 0) return null;
+
+      const g = encontrados[0];
+      const membrosAtuais = await sbReq(`/rest/v1/group_members?group_id=eq.${g.id}&select=user_id`, 'GET', null, tk);
+      const jaEsta = (membrosAtuais || []).some((m) => m.user_id === authData.user.id);
+
+      if (!jaEsta) {
+        if (!usuarioEhPro && (membrosAtuais || []).length >= LIMITE_GRATIS_GRUPO) {
+          abrirTelaPro(`O grupo "${g.nome}" já atingiu o limite de ${LIMITE_GRATIS_GRUPO} pessoas.`);
+          return null;
+        }
+        await sbReq('/rest/v1/group_members', 'POST', {
+          group_id: g.id,
+          user_id: authData.user.id,
+          pontos: 0,
+          streak: 0,
+        }, tk);
+      }
+      setAba('grupos');
+      setConvitePendente(null);
+      return g.id;
+    } catch (e) {
+      return null;
+    }
+  };
+
   useEffect(() => {
-    if (Platform.OS === 'web') {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      let codUrl = null;
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const c = params.get('convite');
+        if (c) {
+          codUrl = c.trim().toUpperCase();
+          setConvitePendente(codUrl);
+          setCodigoEntrada(codUrl);
+        }
+      } catch (e) {}
+
       try {
         const salva = window.localStorage.getItem('bambu_sessao');
         if (salva) {
           const parsed = JSON.parse(salva);
           if (parsed?.access_token && parsed?.user?.id) {
             setSessao(parsed);
-            carregarTudo(parsed);
+            (async () => {
+              let gid = null;
+              if (codUrl) gid = await tentarEntrarPorConvite(codUrl, parsed, false);
+              await carregarTudo(parsed, gid);
+            })();
           }
         }
       } catch (e) {}
@@ -358,7 +424,11 @@ export default function App() {
 
       setSessao(authData);
       salvarSessaoLocal(authData);
-      await carregarTudo(authData);
+      let gidConvite = null;
+      if (convitePendente) {
+        gidConvite = await tentarEntrarPorConvite(convitePendente, authData, false);
+      }
+      await carregarTudo(authData, gidConvite);
     } catch (e) {
       mostrarAviso('Ops', e.message);
     } finally {
@@ -464,7 +534,7 @@ export default function App() {
 
   const copiarLinkConvite = async () => {
     if (!verificarLimiteGrupo()) return;
-    const msg = `🐼 Entre no grupo "${grupoAtivo.nome}" no ${NOME_APP}!\nCódigo: ${grupoAtivo.codigo}\nLink: ${linkConviteAtual}`;
+    const msg = `🐼 Entre no grupo "${grupoAtivo.nome}" no ${NOME_APP}!\nAcesse: ${linkConviteAtual}\nCódigo: ${grupoAtivo.codigo}`;
     if (Platform.OS === 'web') {
       try {
         if (navigator && navigator.clipboard) {
@@ -481,7 +551,7 @@ export default function App() {
 
   const enviarWhatsApp = async () => {
     if (!verificarLimiteGrupo()) return;
-    const texto = `🐼 Bora cultivar hábitos juntos no *${NOME_APP}*!\nGrupo: *${grupoAtivo.nome}*\nCódigo: *${grupoAtivo.codigo}*`;
+    const texto = `🐼 Bora cultivar hábitos juntos no *${NOME_APP}*!\nGrupo: *${grupoAtivo.nome}*\nEntre pelo link: ${linkConviteAtual}\nOu use o código: *${grupoAtivo.codigo}*`;
     try { await Linking.openURL(`https://wa.me/?text=${encodeURIComponent(texto)}`); }
     catch (e) { mostrarAviso('Ops', 'Use o botão Convidar.'); }
   };
@@ -525,7 +595,7 @@ export default function App() {
     if (!codigoEntrada.trim()) return mostrarAviso('Código vazio', 'Digite o código do grupo.');
     setCarregando(true);
     try {
-      const limpo = codigoEntrada.trim().split('/').pop().toUpperCase();
+      const limpo = codigoEntrada.trim().split('convite=').pop().split('/').pop().toUpperCase();
       const encontrados = await sbReq(`/rest/v1/groups?codigo=eq.${encodeURIComponent(limpo)}&select=*`);
       if (!encontrados || encontrados.length === 0) throw new Error('Grupo não encontrado com esse código.');
 
@@ -1158,7 +1228,13 @@ export default function App() {
           </View>
           <Text style={styles.welcomeSub}>{SLOGAN_APP}</Text>
 
-          <View style={{ width: '100%', maxWidth: 360, marginTop: 22 }}>
+          {convitePendente && (
+            <View style={styles.conviteBanner}>
+              <Text style={styles.conviteBannerTexto}>🎟️ Convite detectado: {convitePendente}</Text>
+            </View>
+          )}
+
+          <View style={{ width: '100%', maxWidth: 360, marginTop: 20 }}>
             <View style={styles.segmentoBox}>
               <TouchableOpacity onPress={() => setModoAuth('cadastro')} style={[styles.segmentoBtn, modoAuth === 'cadastro' && styles.segmentoAtivo]}>
                 <Text style={[styles.segmentoTexto, modoAuth === 'cadastro' && styles.segmentoTextoAtivo]}>Criar conta</Text>
@@ -1299,10 +1375,7 @@ export default function App() {
                     <Text style={styles.proAtivoTexto}>✓ Seu Plano Pro está ativo</Text>
                   </View>
                 ) : (
-                  <TouchableOpacity
-                    style={[styles.btnPrimario, { backgroundColor: '#18181b' }]}
-                    onPress={abrirAssinaturaPro}
-                  >
+                  <TouchableOpacity style={[styles.btnPrimario, { backgroundColor: '#18181b' }]} onPress={abrirAssinaturaPro}>
                     <Text style={styles.btnPrimarioTexto}>Assinar Bambu Pro</Text>
                   </TouchableOpacity>
                 )}
@@ -1926,6 +1999,8 @@ const styles = StyleSheet.create({
   logoPrincipal: { width: 140, height: 140, borderRadius: 20 },
   logoMini: { width: 32, height: 32, borderRadius: 8, marginRight: 8, backgroundColor: '#ffffff' },
   welcomeSub: { color: '#52525b', fontSize: 15, fontWeight: '600', textAlign: 'center', marginTop: 4, lineHeight: 22, maxWidth: 280 },
+  conviteBanner: { backgroundColor: '#ecfdf5', borderWidth: 1, borderColor: '#059669', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, marginTop: 12 },
+  conviteBannerTexto: { color: '#059669', fontSize: 12, fontWeight: '700' },
   perfilFotoGrande: { width: 84, height: 84, borderRadius: 42 },
 
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 14 },
@@ -2065,3 +2140,6 @@ const styles = StyleSheet.create({
   tabIcon: { fontSize: 17 },
   tabTexto: { fontSize: 11, fontWeight: '600', marginTop: 2 },
 });
+```
+
+4. Toque em **Commit changes**. Em cerca de 45 segundos a Vercel já atualiza o **`https://bambu-nine.vercel.app/`** sozinha — aí já está **100% pronto para divulgar nas redes sociais**! 🚀🐼🎋✨
