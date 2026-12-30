@@ -1,17 +1,3 @@
-Que lindo ver ele no ar: **`https://bambu-nine.vercel.app/`**!! 🎉🐼🎋
-
-Já atualizei o código do **Bambu** com uma melhoria super legal nos convites:
-
-* **Link real nos botões `Convidar` e `WhatsApp`:** Agora ele manda o endereço verdadeiro `https://bambu-nine.vercel.app/?convite=CODIGO`!
-* **Entrada automática pelo link:** Quando um amigo tocar nesse link e criar a conta (ou entrar), o **Bambu** já mostra *"🎟️ Convite detectado"* na Tela Inicial e coloca o amigo **automaticamente dentro do seu grupo** (respeitando o limite de 10 pessoas do plano grátis)!
-
----
-
-### 📋 Como atualizar lá no GitHub (30 segundos):
-1. Entre em **[github.com](https://github.com)** → abra o repositório **`Bambu`** → toque em **`App.js`**.
-2. Toque no **lápis (`✏️` — Edit this file)**.
-3. **Selecione tudo, apague** e **cole este código completo**:
-
 ```javascript
 import React, { useState, useEffect } from 'react';
 import {
@@ -2142,4 +2128,3 @@ const styles = StyleSheet.create({
 });
 ```
 
-4. Toque em **Commit changes**. Em cerca de 45 segundos a Vercel já atualiza o **`https://bambu-nine.vercel.app/`** sozinha — aí já está **100% pronto para divulgar nas redes sociais**! 🚀🐼🎋✨
