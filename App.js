@@ -125,6 +125,7 @@ export default function App() {
   const [mostrarCores, setMostrarCores] = useState(false);
   const [mostrarFiltroCal, setMostrarFiltroCal] = useState(false);
   const [opcoesGrupoAbertas, setOpcoesGrupoAbertas] = useState(false);
+  const [confirmandoExcluirGrupo, setConfirmandoExcluirGrupo] = useState(false);
   const [opcoesBambuAbertas, setOpcoesBambuAbertas] = useState(false);
   const [filtroProgresso, setFiltroProgresso] = useState('todos');
 
@@ -568,6 +569,7 @@ export default function App() {
 
       setNovoGrupoNome('');
       setNovoGrupoMetaCustom('');
+      setConfirmandoExcluirGrupo(false);
       setTelaExtra(null);
       await carregarTudo(sessao, grupoCriado.id);
     } catch (e) {
@@ -603,11 +605,33 @@ export default function App() {
       }
 
       setCodigoEntrada('');
+      setConfirmandoExcluirGrupo(false);
       setTelaExtra(null);
       await carregarTudo(sessao, g.id);
       mostrarAviso('Conectado!', `Você está no grupo "${g.nome}"!`);
     } catch (e) {
       mostrarAviso('Ops', e.message);
+    } finally {
+      setCarregando(false);
+    }
+  };
+
+  const executarSaidaOuExclusao = async () => {
+    if (!grupoAtivo) return;
+    const souDono = grupoAtivo.criado_por === sessao.user.id;
+    setCarregando(true);
+    try {
+      if (souDono) {
+        await sbReq(`/rest/v1/groups?id=eq.${grupoAtivo.id}`, 'DELETE');
+      } else {
+        await sbReq(`/rest/v1/group_members?group_id=eq.${grupoAtivo.id}&user_id=eq.${sessao.user.id}`, 'DELETE');
+      }
+      setConfirmandoExcluirGrupo(false);
+      setOpcoesGrupoAbertas(false);
+      await carregarTudo(sessao, null);
+      mostrarAviso('Pronto!', souDono ? 'Grupo excluído!' : 'Você saiu do grupo.');
+    } catch (e) {
+      mostrarAviso('Erro', e.message);
     } finally {
       setCarregando(false);
     }
@@ -1630,7 +1654,10 @@ export default function App() {
 
         {aba === 'grupos' && (
           <View>
-            <TouchableOpacity onPress={() => setOpcoesGrupoAbertas(!opcoesGrupoAbertas)} style={styles.seletorGrupoBtn}>
+            <TouchableOpacity
+              onPress={() => { setOpcoesGrupoAbertas(!opcoesGrupoAbertas); setConfirmandoExcluirGrupo(false); }}
+              style={styles.seletorGrupoBtn}
+            >
               <View>
                 <Text style={styles.habitoNome}>{grupoAtivo ? grupoAtivo.nome : 'Nenhum grupo ainda'}</Text>
                 <Text style={styles.habitoSub}>
@@ -1666,13 +1693,50 @@ export default function App() {
                 {grupos.map((g) => (
                   <TouchableOpacity
                     key={g.id}
-                    onPress={() => { setOpcoesGrupoAbertas(false); carregarTudo(sessao, g.id); }}
+                    onPress={() => { setOpcoesGrupoAbertas(false); setConfirmandoExcluirGrupo(false); carregarTudo(sessao, g.id); }}
                     style={styles.trocarGrupoItem}
                   >
                     <Text style={[styles.habitoNome, g.id === grupoAtivo?.id && { color: corTema }]}>{g.nome}</Text>
                     <Text style={styles.subtitulo}>{g.membros}/{ehPro ? '∞' : LIMITE_GRATIS_GRUPO}</Text>
                   </TouchableOpacity>
                 ))}
+
+                {grupoAtivo && !confirmandoExcluirGrupo && (
+                  <TouchableOpacity
+                    onPress={() => setConfirmandoExcluirGrupo(true)}
+                    style={[styles.trocarGrupoItem, { justifyContent: 'center', marginTop: 4 }]}
+                  >
+                    <Text style={{ color: '#dc2626', fontSize: 13, fontWeight: '700' }}>
+                      {grupoAtivo.criado_por === uid ? '🗑️ Excluir este grupo' : '🚪 Sair deste grupo'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+
+                {grupoAtivo && confirmandoExcluirGrupo && (
+                  <View style={styles.confirmBoxGrupo}>
+                    <Text style={styles.confirmTextoGrupo}>
+                      {grupoAtivo.criado_por === uid
+                        ? `Excluir "${grupoAtivo.nome}" para todos?`
+                        : `Sair do grupo "${grupoAtivo.nome}"?`}
+                    </Text>
+                    <View style={{ flexDirection: 'row', marginTop: 10 }}>
+                      <TouchableOpacity
+                        onPress={() => setConfirmandoExcluirGrupo(false)}
+                        style={[styles.comandoBtn, { marginRight: 8 }]}
+                      >
+                        <Text style={styles.comandoTexto}>Cancelar</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={executarSaidaOuExclusao}
+                        style={[styles.comandoBtn, { backgroundColor: '#dc2626', marginRight: 0 }]}
+                      >
+                        <Text style={[styles.comandoTexto, { color: '#fff' }]}>
+                          {grupoAtivo.criado_por === uid ? 'Sim, excluir' : 'Sim, sair'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )}
               </View>
             )}
 
@@ -2040,6 +2104,8 @@ const styles = StyleSheet.create({
   seletorGrupoBtn: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#eceae4', padding: 14, borderRadius: 16, marginBottom: 12 },
   setaGrupo: { fontSize: 18, fontWeight: 'bold' },
   trocarGrupoItem: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 11, borderTopWidth: 1, borderTopColor: '#eceae4' },
+  confirmBoxGrupo: { borderTopWidth: 1, borderTopColor: '#fecaca', backgroundColor: '#fef2f2', padding: 12, borderRadius: 12, marginTop: 8 },
+  confirmTextoGrupo: { color: '#991b1b', fontSize: 13, fontWeight: '600', textAlign: 'center' },
 
   card: { backgroundColor: '#ffffff', borderRadius: 20, padding: 16, marginBottom: 14, borderWidth: 1, borderColor: '#eceae4' },
   linhaEntre: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
@@ -2128,3 +2194,4 @@ const styles = StyleSheet.create({
 });
 ```
 
+---
